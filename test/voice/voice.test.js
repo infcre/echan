@@ -13,10 +13,12 @@ import {
   applyVoicePreset,
   asrLines,
   candidateRequests,
+  checkSpeechVersion,
   engineArgs,
   engineErrorDetail,
   importArgs,
   importOutPath,
+  isHaasV15Model,
   localArgs,
   modelPresetLines,
   parseImportArgs,
@@ -61,7 +63,7 @@ describe('engineArgs', () => {
       [
         'serve',
         '/m/drama.gguf',
-        'qwen3-asr-0.6b',
+        'haas-ja-v1.5',
         '--host',
         '127.0.0.1',
         '--port',
@@ -95,7 +97,7 @@ describe('engineArgs', () => {
       [
         'serve',
         'irodori-tts-mf',
-        'qwen3-asr-0.6b',
+        'haas-ja-v1.5',
         '--host',
         '127.0.0.1',
         '--port',
@@ -1409,6 +1411,8 @@ describe('applyAsrConfig', () => {
   };
 
   test.each([
+    ['haas', 'haas-ja-v1.5'],
+    [' Haas-Ja-v1.5 ', 'haas-ja-v1.5'],
     ['qwen', 'qwen3-asr-0.6b'],
     ['cohere', 'cohere-transcribe-2.0'],
     [' Cohere-Transcribe-2.0 ', 'cohere-transcribe-2.0'],
@@ -1425,7 +1429,7 @@ describe('applyAsrConfig', () => {
   test('should refuse other names so a typo never stops the engine from loading', () => {
     const fake = files({});
     expect(() => applyAsrConfig('/plug', 'cohre', { fs: fake })).toThrow(
-      /unknown checker "cohre".*qwen, cohere, off.*config\.json/
+      /unknown checker "cohre".*haas, qwen, cohere, off.*config\.json/
     );
     expect(fake.writeFileSync).not.toHaveBeenCalled();
   });
@@ -1435,13 +1439,53 @@ describe('asrLines', () => {
   test('should show the active checker and the choices', () => {
     const lines = asrLines({ ...config, asr: 'cohere-transcribe-2.0' });
     expect(lines[0]).toBe('checker: cohere-transcribe-2.0');
-    expect(lines.slice(1).join('\n')).toMatch(/qwen.*\n.*cohere.*\n.*off/);
+    expect(lines.slice(1).join('\n')).toMatch(/haas.*\n.*qwen.*\n.*cohere.*\n.*off/);
   });
 
   test('should say when the checker is off', () => {
     expect(asrLines({ ...config, asr: null })[0]).toBe(
       'checker: off (takes play without the ASR check)'
     );
+  });
+});
+
+describe('isHaasV15Model and checkSpeechVersion', () => {
+  test('should detect haas-ja-v1.5 with or without quantization suffix', () => {
+    expect(isHaasV15Model('haas-ja-v1.5')).toBe(true);
+    expect(isHaasV15Model('Haas-Ja-v1.5:q6_k')).toBe(true);
+    expect(isHaasV15Model('haas-ja-v1.0')).toBe(false);
+    expect(isHaasV15Model('qwen3-asr-0.6b')).toBe(false);
+    expect(isHaasV15Model(null)).toBe(false);
+  });
+
+  test('should throw with Fix hint when speech.cpp is older than the required minor version', () => {
+    const run = vi.fn(() => ({ stdout: 'speech.cpp 0.19.0, C API 4.7\n', stderr: '' }));
+    expect(() =>
+      checkSpeechVersion(
+        '/bin/speech',
+        20,
+        'haas-ja-v1.5',
+        'run speech update (or switch with echan voice asr qwen)',
+        { run }
+      )
+    ).toThrow(
+      /haas-ja-v1\.5 requires speech\.cpp 0\.20\.0 or later\nFix: run speech update \(or switch with echan voice asr qwen\)/
+    );
+  });
+
+  test('should allow matching, newer major, or unreadable speech.cpp versions', () => {
+    const ok20 = vi.fn(() => ({ stdout: 'speech.cpp 0.20.0, C API 4.8\n', stderr: '' }));
+    const okMajor = vi.fn(() => ({ stdout: 'speech.cpp 1.0.0\n', stderr: '' }));
+    const unknown = vi.fn(() => ({ stdout: '', stderr: '' }));
+    expect(() =>
+      checkSpeechVersion('/bin/speech', 20, 'haas-ja-v1.5', 'update', { run: ok20 })
+    ).not.toThrow();
+    expect(() =>
+      checkSpeechVersion('/bin/speech', 20, 'haas-ja-v1.5', 'update', { run: okMajor })
+    ).not.toThrow();
+    expect(() =>
+      checkSpeechVersion('/bin/speech', 20, 'haas-ja-v1.5', 'update', { run: unknown })
+    ).not.toThrow();
   });
 });
 
