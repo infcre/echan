@@ -1445,6 +1445,74 @@ async function changeModel(prev, opts, configFile, command) {
 }
 
 /**
+ * Change the configured speaking voice and reload a running engine, restoring previous settings
+ * if reloading fails (including a speech.cpp version check).
+ *
+ * @param {VoiceConfig} prev
+ * @param {string} voiceName
+ * @param {string} configFile
+ * @param {{ voiceDir?: string, reloadIfUp?: (config: VoiceConfig, changed: boolean) => Promise<void> }} [deps]
+ */
+export async function changeVoice(prev, voiceName, configFile, deps = {}) {
+  const voiceDir = deps.voiceDir ?? DIR;
+  const previous = loadRawConfig(configFile).tts ?? {};
+  const applied = applyVoicePreset(voiceDir, voiceName, { configFile });
+  const saved = loadRawConfig(configFile).tts ?? {};
+  const config = loadConfig(configFile, { voiceDir });
+  const reload = deps.reloadIfUp ?? reloadIfUp;
+  try {
+    await reload(config, prev.voice !== config.voice || prev.voiceFile !== config.voiceFile);
+  } catch (error) {
+    restoreTts(configFile, previous, saved);
+    throw error;
+  }
+  console.log(`config.json updated: voice="${applied.voice}" (${config.voiceFile})`);
+  if (applied.customVoiceFile) {
+    console.log(
+      `note: your voiceFile "${applied.customVoiceFile}" still wins: remove it from config.json to use the ${applied.voice} file`
+    );
+  }
+  return config;
+}
+
+/**
+ * Change the configured ASR checker and reload a running engine, restoring previous settings
+ * if reloading fails. Reloads even when `tts.asr` was previously implicit (unset) so an engine
+ * started under an older default reloads to the requested checker.
+ *
+ * @param {VoiceConfig} prev
+ * @param {string} choice
+ * @param {string} configFile
+ * @param {{
+ *   voiceDir?: string,
+ *   reloadIfUp?: (config: VoiceConfig, changed: boolean) => Promise<void>,
+ *   checkSpeechVersion?: typeof checkSpeechVersion,
+ * }} [deps]
+ */
+export async function changeAsr(prev, choice, configFile, deps = {}) {
+  const voiceDir = deps.voiceDir ?? DIR;
+  const resolved = resolveAsrChoice(choice);
+  const check = deps.checkSpeechVersion ?? checkSpeechVersion;
+  if (resolved !== false && isHaasV15Model(resolved)) {
+    check(prev.speech, 20, 'haas-ja-v1.5', HAAS_V15_FIX);
+  }
+  const previous = loadRawConfig(configFile).tts ?? {};
+  const wasImplicit = previous.asr === undefined;
+  const applied = applyAsrConfig(voiceDir, choice, { configFile });
+  const saved = loadRawConfig(configFile).tts ?? {};
+  const config = loadConfig(configFile, { voiceDir });
+  const reload = deps.reloadIfUp ?? reloadIfUp;
+  try {
+    await reload(config, wasImplicit || prev.asr !== config.asr);
+  } catch (error) {
+    restoreTts(configFile, previous, saved);
+    throw error;
+  }
+  console.log(`config.json updated: asr=${JSON.stringify(applied.asr)}`);
+  return config;
+}
+
+/**
  * Write a job file and run say.js in the foreground.
  *
  * @param {string[]} requests
@@ -1566,16 +1634,7 @@ async function main() {
       );
       return 0;
     }
-    const prev = config;
-    const applied = applyVoicePreset(DIR, rest.join(' '), { configFile });
-    config = loadConfig(configFile, { voiceDir: DIR });
-    console.log(`config.json updated: voice="${applied.voice}" (${config.voiceFile})`);
-    if (applied.customVoiceFile) {
-      console.log(
-        `note: your voiceFile "${applied.customVoiceFile}" still wins: remove it from config.json to use the ${applied.voice} file`
-      );
-    }
-    await reloadIfUp(config, prev.voice !== config.voice || prev.voiceFile !== config.voiceFile);
+    await changeVoice(config, rest.join(' '), configFile);
     return 0;
   }
   if (command === 'asr') {
@@ -1583,16 +1642,7 @@ async function main() {
       console.log(asrLines(config).join('\n'));
       return 0;
     }
-    const prev = config;
-    const choice = rest.join(' ');
-    const resolved = resolveAsrChoice(choice);
-    if (resolved !== false && isHaasV15Model(resolved)) {
-      checkSpeechVersion(prev.speech, 20, 'haas-ja-v1.5', HAAS_V15_FIX);
-    }
-    const applied = applyAsrConfig(DIR, choice, { configFile });
-    config = loadConfig(configFile, { voiceDir: DIR });
-    console.log(`config.json updated: asr=${JSON.stringify(applied.asr)}`);
-    await reloadIfUp(config, prev.asr !== config.asr);
+    await changeAsr(config, rest.join(' '), configFile);
     return 0;
   }
   if (command === 'on') {
