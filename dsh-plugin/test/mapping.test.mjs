@@ -327,6 +327,9 @@ test('settings round-trip through the data folder', async () => {
           ask: { enabled: false, mode: 'placeholder', text: 'answer me', file: 'prompts/ask.wav' },
           done: { enabled: true, mode: 'auto', text: 'all done' },
         },
+        interactions: {
+          pat: { text: 'nice pat', file: 'interactions/pat.wav' },
+        },
       },
     });
     assert.equal(saved.statusCode, 200);
@@ -338,11 +341,15 @@ test('settings round-trip through the data folder', async () => {
     assert.equal(saved.json.settings.alerts.ask.mode, 'placeholder');
     assert.equal(saved.json.settings.alerts.ask.file, 'prompts/ask.wav');
     assert.equal(saved.json.settings.alerts.done.text, 'all done');
+    assert.equal(saved.json.settings.interactions.pat.text, 'nice pat');
+    assert.equal(saved.json.settings.interactions.pat.file, 'interactions/pat.wav');
+    assert.equal(saved.json.settings.interactions.shy.file, 'interactions/shy.wav');
 
     const reloaded = await call(root, '/echan/api/settings');
     assert.equal(reloaded.json.settings.voice.backendUrl, 'http://127.0.0.1:9999');
     assert.equal(reloaded.json.settings.fallback.enabled, false);
     assert.equal(reloaded.json.settings.alerts.ask.text, 'answer me');
+    assert.equal(reloaded.json.settings.interactions.pat.text, 'nice pat');
 
     const config = await call(root, '/echan/api/config.json');
     assert.equal(config.json.settings.voice.voice, 'myvoice');
@@ -410,6 +417,34 @@ test('lists imported voice files from the data folder', async () => {
     const root = setup();
     const empty = await call(root, '/echan/api/voices');
     assert.deepEqual(empty.json.voices, []);
+  } finally {
+    if (previous === undefined) delete process.env.ECHAN_HOME;
+    else process.env.ECHAN_HOME = previous;
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('serves configured interaction audio files by cue', async () => {
+  const home = mkdtempSync(path.join(os.tmpdir(), 'echan-web-test-'));
+  const previous = process.env.ECHAN_HOME;
+  process.env.ECHAN_HOME = home;
+  try {
+    const root = setup();
+    mkdirSync(path.join(home, 'interactions'), { recursive: true });
+    writeFileSync(path.join(home, 'interactions', 'pat.wav'), Buffer.from('RIFF-pat'));
+    await call(root, '/echan/api/settings', {
+      method: 'POST',
+      body: { interactions: { pat: { text: 'nice pat', file: 'interactions/pat.wav' } } },
+    });
+    const served = await call(root, '/echan/api/interaction-audio?kind=pat');
+    assert.equal(served.statusCode, 200);
+    assert.equal(served.headers['x-audio-format'], 'wav');
+    assert.equal(Buffer.from(served.body).toString(), 'RIFF-pat');
+
+    const missing = await call(root, '/echan/api/interaction-audio?kind=shy');
+    assert.equal(missing.statusCode, 404);
+    const invalid = await call(root, '/echan/api/interaction-audio?kind=unknown');
+    assert.equal(invalid.statusCode, 400);
   } finally {
     if (previous === undefined) delete process.env.ECHAN_HOME;
     else process.env.ECHAN_HOME = previous;

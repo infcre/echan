@@ -37,6 +37,11 @@ const DEFAULT_SETTINGS = {
     ask: { enabled: true, mode: 'auto', text: 'おじさん、確認してほしいことがあるよ', file: '' },
     done: { enabled: true, mode: 'auto', text: 'おじさん、おわったよ', file: '' },
   },
+  interactions: {
+    pat: { text: 'Hehe... that feels nice.', file: 'interactions/pat.wav' },
+    shy: { text: "H-hey! Don't poke me like that!", file: 'interactions/shy.wav' },
+    surprised: { text: 'Wah! You startled me!', file: 'interactions/surprised.wav' },
+  },
 };
 
 /** @type {{ cursor?: (gaze: number[]) => void, bubbleArea?: (area: any) => void }} */
@@ -52,9 +57,13 @@ let ui = { bubble: true, mute: false, muteAlerts: false, hidden: false };
 let settings = JSON.parse(JSON.stringify(DEFAULT_SETTINGS));
 let playbackId = 0;
 let speaking = false;
-/** @type {'reply' | 'alert' | 'test' | null} */
+/** @type {'reply' | 'alert' | 'interaction' | 'test' | null} */
 let currentCategory = null;
 const lastAlertAt = { ask: 0, done: 0 };
+/** @type {Promise<void> | null} */
+let interactionDone = null;
+let interactionBusy = false;
+let speakSeq = 0;
 let pendingReply = null;
 let pendingReplyTimer = null;
 let turnToken = 0;
@@ -140,7 +149,7 @@ function applyEvents(events) {
     if (!event || typeof event.type !== 'string') continue;
     if (event.type === 'hook') {
       const cue = hooks[event.hook];
-      if (cue) avatar?.run({ cue });
+      if (cue && !interactionBusy) avatar?.run({ cue });
     } else if (event.type === 'bubble') {
       avatar?.bubble.say(event.text, event.seconds ?? 8);
       clearPendingReply();
@@ -201,10 +210,12 @@ function setSpeaking(next) {
 }
 
 function stopSpeaking() {
+  const id = playbackId;
+  playbackId += 1;
   currentCategory = null;
   if (!speaking) return;
   setSpeaking(false);
-  emitAudio({ type: 'abort', id: playbackId });
+  emitAudio({ type: 'abort', id });
 }
 
 /** @param {Float32Array} samples */
@@ -269,6 +280,33 @@ async function requestAlertAudio(kind, override) {
         body: JSON.stringify({ kind, settings: override }),
       })
     : await fetch(`/echan/api/alert-audio?kind=${encodeURIComponent(kind)}`, {
+        cache: 'no-store',
+      });
+  if (!res.ok) {
+    let message = `HTTP ${res.status}`;
+    try {
+      const body = await res.json();
+      if (body?.error) message = body.error;
+    } catch {
+      const textBody = await res.text().catch(() => '');
+      if (textBody) message = textBody.slice(0, 200);
+    }
+    throw new Error(message);
+  }
+  const buffer = await res.arrayBuffer();
+  if (!buffer.byteLength) throw new Error('音频文件为空');
+  return decodeCompressed(buffer, 44100);
+}
+
+/** @param {string} kind @param {any} [override] */
+async function requestInteractionAudio(kind, override) {
+  const res = override
+    ? await fetch('/echan/api/interaction-audio', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ kind, settings: override }),
+      })
+    : await fetch(`/echan/api/interaction-audio?kind=${encodeURIComponent(kind)}`, {
         cache: 'no-store',
       });
   if (!res.ok) {
@@ -460,8 +498,8 @@ function sampleFallback(text, options, sample) {
  * @param {string} text
  * @param {{
  *   test?: boolean, settings?: any, bubble?: boolean,
- *   category?: 'reply' | 'alert' | 'test', placeholder?: boolean,
- *   fileKind?: 'ask' | 'done'
+ *   category?: 'reply' | 'alert' | 'interaction' | 'test', placeholder?: boolean,
+ *   fileKind?: 'ask' | 'done', interactionKind?: 'pat' | 'shy' | 'surprised'
  * }} [options]
  */
 async function speak(text, options = {}) {
@@ -477,6 +515,15 @@ async function speak(text, options = {}) {
     if (category === 'reply' && (!voice.enabled || ui.mute)) return { ok: false, skipped: true };
     if (category === 'alert' && ui.muteAlerts) return { ok: false, skipped: true };
   }
+  const seq = (speakSeq += 1);
+  if (category !== 'interaction' && !options.test) {
+    while (interactionDone) {
+      const gate = interactionDone;
+      await gate.catch(() => {});
+      if (seq !== speakSeq) return { ok: false, cancelled: true };
+    }
+  }
+  if (seq !== speakSeq) return { ok: false, cancelled: true };
   stopSpeaking();
   const id = (playbackId += 1);
   let result = null;
@@ -484,6 +531,15 @@ async function speak(text, options = {}) {
   let fallbackSource = '';
   if (options.placeholder) {
     // local vowel synth only
+  } else if (options.interactionKind) {
+    try {
+      result = await requestInteractionAudio(
+        options.interactionKind,
+        options.test ? conf : undefined
+      );
+    } catch (error) {
+      backendError = /** @type {Error} */ (error).message;
+    }
   } else if (options.fileKind) {
     try {
       result = await requestAlertAudio(options.fileKind, options.test ? conf : undefined);
@@ -499,7 +555,7 @@ async function speak(text, options = {}) {
   } else {
     backendError = '未填写音频后端地址';
   }
-  if (!result && (options.placeholder || fallback?.enabled)) {
+  if (!result && !options.interactionKind && (options.placeholder || fallback?.enabled)) {
     try {
       let sample = null;
       const vowel = String(fallback?.vowel || 'o');
@@ -596,11 +652,79 @@ async function playAlert(kind, options = {}) {
   });
 }
 
+/**
+ * Plays one click interaction response (bubble + pre-generated audio file).
+ * Clicking preempts current speech; automatic speech waits for the interaction to finish.
+ * @param {'pat' | 'shy' | 'surprised'} cue
+ * @param {{ test?: boolean, settings?: any }} [options]
+ */
+async function playInteraction(cue, options = {}) {
+  const conf = options.settings ?? settings;
+  const interactions = conf.interactions ?? settings.interactions ?? {};
+  const entry = interactions[cue];
+  if (!entry) return { ok: false, error: '未知互动反应' };
+  const fallbackText = {
+    pat: 'Hehe... that feels nice.',
+    shy: "H-hey! Don't poke me like that!",
+    surprised: 'Wah! You startled me!',
+  };
+  const text = String(entry.text ?? '').trim() || fallbackText[cue] || '';
+  const voice = conf.voice ?? settings.voice;
+  if (!options.test && voice?.enabled !== true) {
+    stopSpeaking();
+    if (text) avatar?.bubble?.say(text, 3.5);
+    return { ok: true, silent: true };
+  }
+  /** @type {() => void} */
+  let resolveGate = () => {};
+  const gate = new Promise((resolve) => {
+    resolveGate = () => resolve(undefined);
+  });
+  interactionDone = gate;
+  interactionBusy = true;
+  const finish = () => {
+    resolveGate();
+    if (interactionDone === gate) {
+      interactionDone = null;
+      interactionBusy = false;
+    }
+  };
+  /** @type {any} */
+  let result;
+  try {
+    result = await speak(text, {
+      category: 'interaction',
+      interactionKind: cue,
+      bubble: true,
+      test: options.test,
+      settings: conf,
+    });
+  } catch (error) {
+    finish();
+    return { ok: false, error: /** @type {Error} */ (error).message };
+  }
+  if (result?.cancelled) {
+    finish();
+    return result;
+  }
+  if (result?.ok && result.done) {
+    void result.done.finally(finish);
+    return result;
+  }
+  finish();
+  if (text) {
+    avatar?.bubble?.say(text, 3.5);
+    return { ...(result || {}), ok: true, bubbleOnly: true, error: result?.error };
+  }
+  return result ?? { ok: false, error: '互动音频不可用' };
+}
+
 async function saveSettings(next) {
   const body = {
     voice: next?.voice ?? settings.voice,
     fallback: next?.fallback ?? settings.fallback,
     alerts: next?.alerts ?? settings.alerts,
+    interactions: next?.interactions ?? settings.interactions,
   };
   const res = await fetch('/echan/api/settings', {
     method: 'POST',
@@ -610,7 +734,8 @@ async function saveSettings(next) {
   const data = await res.json().catch(() => null);
   if (!res.ok || !data?.ok) throw new Error(data?.error ?? `保存失败（HTTP ${res.status}）`);
   settings = data.settings;
-  if (!settings.voice.enabled && currentCategory === 'reply') stopSpeaking();
+  if (!settings.voice.enabled && (currentCategory === 'reply' || currentCategory === 'interaction'))
+    stopSpeaking();
   overlay()?.settings?.(clone(settings));
   return clone(settings);
 }
@@ -699,6 +824,12 @@ const host = {
   },
   playAlert(kind, options) {
     return playAlert(kind, options);
+  },
+  interact(cue) {
+    return playInteraction(/** @type {'pat' | 'shy' | 'surprised'} */ (cue));
+  },
+  playInteraction(kind, options) {
+    return playInteraction(kind, options);
   },
   generateAudio(text, pathValue, options) {
     return generateAudio(text, pathValue, options);

@@ -135,9 +135,10 @@ node cli/echan.js state outfit=pop
   `'../model/…'`）。Electron 里两者等价。
 - `window.__echan` 现在总是暴露（上游只在 `?e2e=1` 时）。这是插件拿 `run` / `bubble` 句柄的方式。
 - `bubble.js` 多一个可选 `viewport` 参数，默认仍是 `window`。
-- `pointer.js` 只对 canvas 目标做指针捕获/滚轮/右键，并传菜单位置；Electron 的 canvas 仍是唯一目标。
-- 插件支持设置面板、OpenAI 兼容语音和本地元音降级音，但不含 `define … save` 落盘、单浮层。
-  详见 `dsh-plugin/README.md`。
+- `pointer.js` 只对 canvas 目标做指针捕获/滚轮/右键，并传菜单位置；点击反应通过可选
+  `host.interact` 交给网页宿主播放预生成互动音频，Electron 的 canvas 仍是唯一目标。
+- 插件支持设置面板、OpenAI 兼容语音、本地元音降级音与点击互动预生成气泡/音频，但不含
+  `define … save` 落盘、单浮层。详见 `dsh-plugin/README.md`。
 
 ## 授权
 

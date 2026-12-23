@@ -49,6 +49,7 @@ export function attachPointer({ player, host, run, hasCue }) {
   /** @param {string} cue */
   const react = (cue) => {
     if (hasCue(cue)) run({ cue });
+    host.interact?.(cue);
   };
 
   function cancelDrag() {

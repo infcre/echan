@@ -11,6 +11,7 @@
   var SCALE_MAX = 1.5;
   var SIZE_PRESETS = [0.5, 0.75, 1, 1.25, 1.5];
   var VOWELS = ['o', 'a', 'e', 'i', 'u'];
+  var INTERACTION_KINDS = ['pat', 'shy', 'surprised'];
   var DEFAULT_SETTINGS = {
     voice: {
       enabled: false,
@@ -28,6 +29,11 @@
     alerts: {
       ask: { enabled: true, mode: 'auto', text: 'おじさん、確認してほしいことがあるよ', file: '' },
       done: { enabled: true, mode: 'auto', text: 'おじさん、おわったよ', file: '' },
+    },
+    interactions: {
+      pat: { text: 'Hehe... that feels nice.', file: 'interactions/pat.wav' },
+      shy: { text: "H-hey! Don't poke me like that!", file: 'interactions/shy.wav' },
+      surprised: { text: 'Wah! You startled me!', file: 'interactions/surprised.wav' },
     },
   };
 
@@ -580,6 +586,7 @@
     var alerts = settings.alerts || DEFAULT_SETTINGS.alerts;
     var askAlert = alerts.ask || DEFAULT_SETTINGS.alerts.ask;
     var doneAlert = alerts.done || DEFAULT_SETTINGS.alerts.done;
+    var interactions = settings.interactions || DEFAULT_SETTINGS.interactions;
 
     // Voice section
     var voiceSec = sectionHeader(
@@ -1007,6 +1014,114 @@
       alertRefs[item.kind] = { enabled: check.input, mode: mode, text: text, file: fileInput };
     });
 
+    // Interaction reactions section
+    var interactionSec = sectionHeader(
+      '互动反应（点击猫娘）',
+      '单击头部、单击身体、双击时的气泡与预生成音频；点击时只播放已保存文件，不现场合成。正在朗读时点击会先停止当前朗读，互动音频播放期间新的自动朗读会等它播完。'
+    );
+    form.appendChild(interactionSec);
+    var interactionRefs = {};
+    var interactionLabels = {
+      pat: '单击头部（摸头）',
+      shy: '单击身体',
+      surprised: '双击',
+    };
+    INTERACTION_KINDS.forEach(function (kind) {
+      var item = (interactions && interactions[kind]) || DEFAULT_SETTINGS.interactions[kind];
+      var box = document.createElement('div');
+      box.className = 'echan-alert-block';
+      var text = inputField('text', kind + 'InteractionText', { autocomplete: false });
+      text.value = item.text || '';
+      box.appendChild(field(interactionLabels[kind] + ' 气泡文本', text));
+
+      var fileRow = document.createElement('div');
+      fileRow.className = 'echan-inline';
+      var fileInput = inputField('text', kind + 'InteractionFile', {
+        placeholder: 'interactions/' + kind + '.wav',
+        autocomplete: false,
+      });
+      fileInput.value = item.file || 'interactions/' + kind + '.wav';
+      fileRow.appendChild(fileInput);
+      var genBtn = document.createElement('button');
+      genBtn.type = 'button';
+      genBtn.className = 'echan-btn';
+      genBtn.textContent = '生成并保存';
+      genBtn.title = '用当前 TTS 后端合成上面的气泡文本并保存为预生成互动音频';
+      var testBtn = document.createElement('button');
+      testBtn.type = 'button';
+      testBtn.className = 'echan-btn';
+      testBtn.textContent = '试听';
+      var statusEl = document.createElement('div');
+      statusEl.className = 'echan-test-status';
+
+      genBtn.addEventListener('click', function () {
+        var snapshot = collectForm();
+        if (!snapshot.voice.backendUrl) {
+          statusEl.textContent = '请先在「语音播报」填写音频后端地址';
+          statusEl.className = 'echan-test-status is-error';
+          return;
+        }
+        var genSettings = JSON.parse(JSON.stringify(snapshot));
+        genSettings.voice.responseFormat = 'wav';
+        var out = fileInput.value.trim() || 'interactions/' + kind + '.wav';
+        fileInput.value = out;
+        statusEl.textContent = '生成中…';
+        statusEl.className = 'echan-test-status';
+        genBtn.disabled = true;
+        testBtn.disabled = true;
+        host()
+          .generateAudio(text.value, out, genSettings)
+          .then(function (data) {
+            genBtn.disabled = false;
+            testBtn.disabled = false;
+            fileInput.value = data.path;
+            statusEl.textContent =
+              '✓ 已预生成并保存：' + data.path + '（' + formatBytes(data.bytes) + '）';
+            statusEl.className = 'echan-test-status is-ok';
+          })
+          .catch(function (error) {
+            testBtn.disabled = false;
+            genBtn.disabled = false;
+            statusEl.textContent = '生成失败：' + (error && error.message ? error.message : error);
+            statusEl.className = 'echan-test-status is-error';
+          });
+      });
+
+      testBtn.addEventListener('click', function () {
+        var snapshot = collectForm();
+        statusEl.textContent = '播放中…';
+        statusEl.className = 'echan-test-status';
+        testBtn.disabled = true;
+        host()
+          .playInteraction(kind, { test: true, settings: snapshot })
+          .then(function (result) {
+            testBtn.disabled = false;
+            if (result && result.bubbleOnly) {
+              statusEl.textContent = '已显示气泡，但音频不可用：' + (result.error || '未知原因');
+              statusEl.className = 'echan-test-status is-warn';
+            } else if (!result || !result.ok) {
+              statusEl.textContent = '试听失败：' + ((result && result.error) || '未知错误');
+              statusEl.className = 'echan-test-status is-error';
+            } else {
+              statusEl.textContent = '已播放预生成互动音频并显示气泡';
+              statusEl.className = 'echan-test-status is-ok';
+            }
+          })
+          .catch(function (error) {
+            testBtn.disabled = false;
+            statusEl.textContent = '试听失败：' + (error && error.message ? error.message : error);
+            statusEl.className = 'echan-test-status is-error';
+          });
+      });
+
+      fileRow.appendChild(genBtn);
+      fileRow.appendChild(testBtn);
+      box.appendChild(field('预生成音频文件', fileRow));
+      box.appendChild(statusEl);
+      interactionSec.appendChild(box);
+      interactionRefs[kind] = { text: text, file: fileInput };
+    });
+
     // Test section
     var testSec = sectionHeader('试听', '先用当前表单里的设置测试，保存前也能试听。');
     form.appendChild(testSec);
@@ -1100,7 +1215,12 @@
     resetBtn.className = 'echan-btn';
     resetBtn.textContent = '恢复默认';
     resetBtn.addEventListener('click', function () {
-      fillForm(DEFAULT_SETTINGS.voice, DEFAULT_SETTINGS.fallback, DEFAULT_SETTINGS.alerts);
+      fillForm(
+        DEFAULT_SETTINGS.voice,
+        DEFAULT_SETTINGS.fallback,
+        DEFAULT_SETTINGS.alerts,
+        DEFAULT_SETTINGS.interactions
+      );
     });
     var spacer = document.createElement('span');
     spacer.className = 'echan-spacer';
@@ -1162,9 +1282,15 @@
       doneMode: alertRefs.done.mode,
       doneText: alertRefs.done.text,
       doneFile: alertRefs.done.file,
+      patInteractionText: interactionRefs.pat.text,
+      patInteractionFile: interactionRefs.pat.file,
+      shyInteractionText: interactionRefs.shy.text,
+      shyInteractionFile: interactionRefs.shy.file,
+      surprisedInteractionText: interactionRefs.surprised.text,
+      surprisedInteractionFile: interactionRefs.surprised.file,
     };
 
-    function fillForm(v, fb, al) {
+    function fillForm(v, fb, al, inter) {
       inputs.enabled.checked = v.enabled === true;
       inputs.backendUrl.value = v.backendUrl || '';
       inputs.apiKey.value = v.apiKey || '';
@@ -1191,6 +1317,17 @@
       inputs.doneMode.value = done.mode || 'auto';
       inputs.doneText.value = done.text || '';
       inputs.doneFile.value = done.file || '';
+      var interaction = inter || DEFAULT_SETTINGS.interactions;
+      var pat = (interaction && interaction.pat) || DEFAULT_SETTINGS.interactions.pat;
+      var shy = (interaction && interaction.shy) || DEFAULT_SETTINGS.interactions.shy;
+      var surprised =
+        (interaction && interaction.surprised) || DEFAULT_SETTINGS.interactions.surprised;
+      inputs.patInteractionText.value = pat.text || '';
+      inputs.patInteractionFile.value = pat.file || '';
+      inputs.shyInteractionText.value = shy.text || '';
+      inputs.shyInteractionFile.value = shy.file || '';
+      inputs.surprisedInteractionText.value = surprised.text || '';
+      inputs.surprisedInteractionFile.value = surprised.file || '';
       checkStatus.textContent = '';
     }
 
@@ -1231,10 +1368,24 @@
             file: inputs.doneFile.value.trim(),
           },
         },
+        interactions: {
+          pat: {
+            text: inputs.patInteractionText.value.trim(),
+            file: inputs.patInteractionFile.value.trim(),
+          },
+          shy: {
+            text: inputs.shyInteractionText.value.trim(),
+            file: inputs.shyInteractionFile.value.trim(),
+          },
+          surprised: {
+            text: inputs.surprisedInteractionText.value.trim(),
+            file: inputs.surprisedInteractionFile.value.trim(),
+          },
+        },
       };
     }
 
-    fillForm(voice, fallback, alerts);
+    fillForm(voice, fallback, alerts, interactions);
 
     host()
       .listVoices()

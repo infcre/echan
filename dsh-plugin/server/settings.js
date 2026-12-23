@@ -8,6 +8,7 @@ import { dataDir } from './paths.js';
 export const VOWELS = ['o', 'a', 'e', 'i', 'u'];
 export const FORMATS = ['pcm', 'wav', 'mp3'];
 export const ALERT_MODES = ['auto', 'placeholder', 'file'];
+export const INTERACTIONS = ['pat', 'shy', 'surprised'];
 
 export const DEFAULT_SETTINGS = {
   voice: {
@@ -43,6 +44,11 @@ export const DEFAULT_SETTINGS = {
       file: '',
     },
   },
+  interactions: {
+    pat: { text: 'Hehe... that feels nice.', file: 'interactions/pat.wav' },
+    shy: { text: "H-hey! Don't poke me like that!", file: 'interactions/shy.wav' },
+    surprised: { text: 'Wah! You startled me!', file: 'interactions/surprised.wav' },
+  },
 };
 
 export function webSettingsPath(ctx) {
@@ -65,11 +71,16 @@ export function normalizeSettings(raw) {
   const v = raw && typeof raw === 'object' ? (raw.voice ?? {}) : {};
   const f = raw && typeof raw === 'object' ? (raw.fallback ?? {}) : {};
   const a = raw && typeof raw === 'object' ? (raw.alerts ?? {}) : {};
+  const inter = raw && typeof raw === 'object' ? (raw.interactions ?? {}) : {};
   const d = DEFAULT_SETTINGS;
   const speed = Number(v.speed);
   const alert = (value, fallback) => ({
     enabled: bool(value?.enabled, fallback.enabled),
     mode: ALERT_MODES.includes(value?.mode) ? value.mode : fallback.mode,
+    text: str(value?.text, fallback.text, 200),
+    file: str(value?.file, fallback.file ?? '', 2048),
+  });
+  const interaction = (value, fallback) => ({
     text: str(value?.text, fallback.text, 200),
     file: str(value?.file, fallback.file ?? '', 2048),
   });
@@ -102,6 +113,11 @@ export function normalizeSettings(raw) {
       ask: alert(a.ask, d.alerts.ask),
       done: alert(a.done, d.alerts.done),
     },
+    interactions: {
+      pat: interaction(inter.pat, d.interactions.pat),
+      shy: interaction(inter.shy, d.interactions.shy),
+      surprised: interaction(inter.surprised, d.interactions.surprised),
+    },
   };
 }
 
@@ -133,6 +149,26 @@ export function saveSettings(patch, ctx) {
       done: {
         ...current.alerts.done,
         ...(patch?.alerts?.done && typeof patch.alerts.done === 'object' ? patch.alerts.done : {}),
+      },
+    },
+    interactions: {
+      pat: {
+        ...current.interactions.pat,
+        ...(patch?.interactions?.pat && typeof patch.interactions.pat === 'object'
+          ? patch.interactions.pat
+          : {}),
+      },
+      shy: {
+        ...current.interactions.shy,
+        ...(patch?.interactions?.shy && typeof patch.interactions.shy === 'object'
+          ? patch.interactions.shy
+          : {}),
+      },
+      surprised: {
+        ...current.interactions.surprised,
+        ...(patch?.interactions?.surprised && typeof patch.interactions.surprised === 'object'
+          ? patch.interactions.surprised
+          : {}),
       },
     },
   });

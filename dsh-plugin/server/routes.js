@@ -14,6 +14,7 @@ import {
 import { dataDir, modelDir, userMotionsPath } from './paths.js';
 import {
   checkPath,
+  INTERACTIONS,
   loadSettings,
   normalizeSettings,
   resolveUserPath,
@@ -380,6 +381,41 @@ export function registerRoutes(ctx, state) {
       return sendJson(res, { ok: false, error: '元音样本过大（上限 20 MB）' }, 413);
     const bytes = readFileSync(resolved);
     return sendAudio(res, bytes, { 'X-Audio-Format': 'wav', 'X-Sample-Rate': 0 });
+  });
+
+  json('/echan/api/interaction-audio', async (req, res) => {
+    /** @type {string | null} */
+    let kind;
+    /** @type {any} */
+    let settings;
+    if (req.method === 'POST') {
+      const body = /** @type {any} */ (await readJson(req));
+      kind = typeof body?.kind === 'string' ? body.kind : null;
+      settings = body?.settings ? normalizeSettings(body.settings) : loadSettings();
+    } else if (req.method === 'GET' || req.method === 'HEAD') {
+      const url = new URL(req.url ?? '/', 'http://localhost');
+      kind = url.searchParams.get('kind');
+      settings = loadSettings();
+    } else {
+      return fail(res, 405, 'method not allowed');
+    }
+    if (!kind || !INTERACTIONS.includes(kind))
+      return sendJson(res, { ok: false, error: 'unknown interaction' }, 400);
+    const file = settings.interactions[kind]?.file ?? '';
+    if (!file) return sendJson(res, { ok: false, error: '未设置互动音频文件' }, 404);
+    const resolved = resolveUserPath(file);
+    let stat;
+    try {
+      stat = statSync(resolved);
+    } catch {
+      return sendJson(res, { ok: false, error: `音频文件不存在：${resolved}` }, 404);
+    }
+    if (!stat.isFile()) return sendJson(res, { ok: false, error: `不是文件：${resolved}` }, 400);
+    if (stat.size > 20 * 1024 * 1024)
+      return sendJson(res, { ok: false, error: '音频文件过大（上限 20 MB）' }, 413);
+    const bytes = readFileSync(resolved);
+    const ext = path.extname(resolved).slice(1).toLowerCase() || 'wav';
+    return sendAudio(res, bytes, { 'X-Audio-Format': ext, 'X-Sample-Rate': 0 });
   });
 
   json('/echan/api/alert-audio', async (req, res) => {
