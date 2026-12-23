@@ -14,12 +14,23 @@ const host = /** @type {any} */ (window).echanHost;
 async function load() {
   const config = await host.config();
   if (!config?.motions) throw new Error('no motions.json');
-  // A variable specifier: p2l.js lives in the user's model folder, not in this repository.
-  const playerUrl = '../model/p2l.js';
-  const { P2LPlayer } = await import(playerUrl);
-  const rig = await (await fetch('../model/rig.json')).json();
-  const player = await P2LPlayer.create(canvas, '../model/p2l_runtime.wasm', '../model/rig.p2lrt');
-  const bubble = createBubble(/** @type {HTMLElement} */ (document.getElementById('bubble')));
+  // The model sits next to the renderer in both hosts: echan://app/model in the app, and
+  // /echan/app/model under the DSH web plugin. Resolving from this module's URL keeps both working.
+  const model = new URL('../model/', import.meta.url);
+  const { P2LPlayer } = await import(new URL('p2l.js', model).href);
+  const rig = await (await fetch(new URL('rig.json', model))).json();
+  const player = await P2LPlayer.create(
+    canvas,
+    new URL('p2l_runtime.wasm', model),
+    new URL('rig.p2lrt', model)
+  );
+  // A host may render her in a smaller box than the window (the DSH web overlay does).
+  const viewport = () =>
+    host.bubbleViewport?.() ?? { width: window.innerWidth, height: window.innerHeight };
+  const bubble = createBubble(
+    /** @type {HTMLElement} */ (document.getElementById('bubble')),
+    viewport
+  );
   host.onBubbleArea((/** @type {{ x: number, y: number, width: number, height: number }} */ area) =>
     bubble.setArea(area)
   );
@@ -52,7 +63,8 @@ async function load() {
 
 try {
   const avatar = await load();
-  if (E2E) /** @type {any} */ (window).__echan = avatar;
+  // Hosts drive her through this handle: the e2e tests, and the DSH web overlay's host shim.
+  /** @type {any} */ (window).__echan = avatar;
   host.ready({ ok: true });
 } catch (error) {
   const message = /** @type {Error} */ (error).message;

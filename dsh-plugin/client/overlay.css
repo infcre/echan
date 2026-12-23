@@ -1,0 +1,606 @@
+/* E-chan inside the DSH web page: the renderer's own styles, scoped to #echan-root and sized with
+   container units so she keeps her proportions at any overlay scale. Mirrors src/renderer/style.css. */
+
+#echan-root {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  width: 360px;
+  height: 570px;
+  margin: 0;
+  overflow: hidden;
+  background: transparent;
+  user-select: none;
+  pointer-events: none;
+  z-index: 2147483000;
+  container-type: size;
+}
+
+/* The avatar area: 9:16 at the bottom right (360 x 640 of a 480 x 760 window at scale 1). */
+#echan-root #stage {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 75cqw;
+  height: 84.21cqh;
+}
+
+@font-face {
+  font-family: 'Yusei Magic';
+  src: url('/echan/app/renderer/fonts/YuseiMagic-Regular.ttf') format('truetype');
+  font-display: swap;
+}
+
+/* Just above her ahoge, never over her. */
+#echan-root #bubble {
+  position: absolute;
+  right: 26cqw;
+  bottom: 86.5cqh;
+  max-width: 72cqw;
+  padding: 1.2cqh 3.2cqw;
+  border-radius: 3.2cqh;
+  background: rgb(255 248 252 / 0.8);
+  color: #4a2e5c;
+  font:
+    2.35cqh/1.38 'Yusei Magic',
+    'Hiragino Maru Gothic ProN',
+    'Yu Gothic UI',
+    system-ui,
+    sans-serif;
+  letter-spacing: 0.02em;
+  box-shadow:
+    0 0.5cqh 1.8cqh rgb(200 90 160 / 0.25),
+    inset 0 0 0 0.25cqh rgb(255 255 255 / 0.55);
+  border: 0.3cqh solid #f2a7cf;
+  pointer-events: none;
+  white-space: pre-wrap;
+  word-break: break-word;
+  z-index: 1;
+}
+
+#echan-root #bubble::before {
+  content: '♡';
+  position: absolute;
+  bottom: -1.5cqh;
+  left: 2.4cqw;
+  color: #f07fb9;
+  font-size: 2.6cqh;
+  line-height: 1;
+  text-shadow: 0 0 0.4cqh rgb(255 255 255 / 0.9);
+}
+
+#echan-root #bubble::after {
+  content: '';
+  position: absolute;
+  right: auto;
+  left: calc(var(--tail-x, calc(100% - 13cqw - 0.9cqh)) - 0.9cqh);
+  bottom: -1.5cqh;
+  border: 0.9cqh solid transparent;
+  border-top: 1.3cqh solid #f2a7cf;
+}
+
+#echan-root #bubble.below::after {
+  bottom: auto;
+  top: -1.5cqh;
+  border-top: 0.9cqh solid transparent;
+  border-bottom: 1.3cqh solid #f2a7cf;
+}
+
+#echan-root #bubble[hidden],
+#echan-root #error[hidden] {
+  display: none;
+}
+
+#echan-root #error {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 8px;
+  padding: 8px;
+  border-radius: 8px;
+  background: rgb(255 255 255 / 0.92);
+  color: #a00;
+  font:
+    13px system-ui,
+    sans-serif;
+}
+
+#echan-dot {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 2147483000;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid rgb(255 255 255 / 0.35);
+  background: rgb(120 90 160 / 0.85);
+  color: #fff;
+  font:
+    600 13px system-ui,
+    sans-serif;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgb(0 0 0 / 0.35);
+}
+
+#echan-dot:hover {
+  background: rgb(138 105 180 / 0.95);
+}
+
+/* --- right-click menu and submenus --- */
+
+.echan-menu,
+.echan-submenu {
+  position: fixed;
+  z-index: 2147483002;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 6px;
+  color: #efe5f6;
+  background: #201a27;
+  border: 1px solid #4a3a57;
+  border-radius: 12px;
+  box-shadow: 0 16px 44px rgb(0 0 0 / 0.5);
+  font:
+    12.5px/1.4 system-ui,
+    -apple-system,
+    'Segoe UI',
+    sans-serif;
+  color-scheme: dark;
+}
+
+.echan-menu {
+  min-width: 208px;
+}
+
+.echan-submenu {
+  min-width: 210px;
+  max-width: 292px;
+}
+
+.echan-menu-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 5px 9px 8px;
+  border-bottom: 1px solid rgb(255 255 255 / 0.08);
+}
+
+.echan-menu-title {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: #f8f0fc;
+}
+
+.echan-menu-sub {
+  font-size: 10.5px;
+  color: #a892b8;
+}
+
+.echan-menu-section {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 4px 0;
+  border-bottom: 1px solid rgb(255 255 255 / 0.06);
+}
+
+.echan-menu-section:last-child {
+  border-bottom: 0;
+  padding-bottom: 1px;
+}
+
+.echan-item {
+  all: unset;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 9px;
+  border-radius: 7px;
+  color: #efe5f6;
+  font-size: 12.5px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.echan-item:hover,
+.echan-item:focus-visible {
+  background: rgb(255 255 255 / 0.09);
+  outline: none;
+}
+
+.echan-item.is-disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.echan-item.echan-danger {
+  color: #ff9db0;
+}
+
+.echan-item.echan-danger:hover {
+  background: rgb(255 90 120 / 0.12);
+}
+
+.echan-arrow {
+  color: #a892b8;
+  font-size: 14px;
+  line-height: 1;
+}
+
+.echan-hint {
+  color: #a892b8;
+  font-size: 10.5px;
+}
+
+.echan-check {
+  width: 12px;
+  color: #f08fc4;
+  font-size: 11px;
+  text-align: right;
+}
+
+.echan-submenu-title {
+  padding: 4px 8px 6px;
+  font-size: 10.5px;
+  letter-spacing: 0.06em;
+  color: #a892b8;
+}
+
+.echan-cue-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  max-height: 320px;
+  padding-right: 2px;
+  overflow: auto;
+}
+
+.echan-cue {
+  all: unset;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  padding: 6px 7px;
+  border-radius: 7px;
+  background: rgb(255 255 255 / 0.04);
+  cursor: pointer;
+}
+
+.echan-cue:hover,
+.echan-cue:focus-visible {
+  background: rgb(240 143 196 / 0.16);
+  outline: none;
+}
+
+.echan-cue-name {
+  overflow: hidden;
+  color: #f5ebfa;
+  font-size: 12px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+}
+
+.echan-cue-desc {
+  overflow: hidden;
+  color: #a892b8;
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.echan-empty {
+  padding: 10px;
+  color: #a892b8;
+  font-size: 12px;
+}
+
+/* --- settings dialog --- */
+
+.echan-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483003;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgb(12 8 18 / 0.68);
+}
+
+.echan-settings {
+  display: flex;
+  flex-direction: column;
+  width: min(620px, 100%);
+  max-height: min(88vh, 780px);
+  overflow: hidden;
+  color: #efe5f6;
+  background: #201a27;
+  border: 1px solid #4a3a57;
+  border-radius: 14px;
+  box-shadow: 0 24px 64px rgb(0 0 0 / 0.6);
+  font:
+    12.5px/1.45 system-ui,
+    -apple-system,
+    'Segoe UI',
+    sans-serif;
+  color-scheme: dark;
+}
+
+.echan-settings-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 13px 18px;
+  border-bottom: 1px solid rgb(255 255 255 / 0.08);
+}
+
+.echan-settings-head h3 {
+  margin: 0;
+  color: #f8f0fc;
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.echan-close {
+  all: unset;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  color: #c9b4dd;
+  font-size: 18px;
+  cursor: pointer;
+}
+
+.echan-close:hover {
+  background: rgb(255 255 255 / 0.08);
+  color: #fff;
+}
+
+.echan-settings-body {
+  padding: 2px 18px 10px;
+  overflow: auto;
+}
+
+.echan-settings-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 0 10px;
+  border-bottom: 1px solid rgb(255 255 255 / 0.07);
+}
+
+.echan-settings-section h4 {
+  margin: 0;
+  color: #f0c6e4;
+  font-size: 12.5px;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+}
+
+.echan-section-note {
+  margin: 0;
+  color: #a892b8;
+  font-size: 11px;
+}
+
+.echan-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.echan-field-label {
+  color: #d9c8e6;
+  font-size: 11.5px;
+}
+
+.echan-field-hint {
+  color: #8f7aa1;
+  font-size: 10.5px;
+}
+
+.echan-field-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.echan-input {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 6px 8px;
+  color: #f4ecf9;
+  background: #17121d;
+  border: 1px solid #433452;
+  border-radius: 7px;
+  font: inherit;
+  font-size: 12px;
+  outline: none;
+}
+
+.echan-input:focus {
+  border-color: #c47dd0;
+  box-shadow: 0 0 0 2px rgb(196 125 208 / 0.18);
+}
+
+.echan-textarea {
+  resize: vertical;
+  font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  font-size: 11px;
+}
+
+.echan-check-field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  color: #efe5f6;
+  font-size: 12px;
+}
+
+.echan-check-field input {
+  accent-color: #e17fbe;
+}
+
+.echan-check-field small {
+  flex-basis: 100%;
+  margin-left: 22px;
+}
+
+.echan-inline {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.echan-inline .echan-input {
+  flex: 1;
+}
+
+.echan-check-status {
+  min-height: 14px;
+  color: #a892b8;
+  font-size: 10.5px;
+}
+
+.echan-check-status.is-ok,
+.echan-test-status.is-ok {
+  color: #8ee0a8;
+}
+
+.echan-check-status.is-error,
+.echan-test-status.is-error {
+  color: #ff9db0;
+}
+
+.echan-test-status.is-warn {
+  color: #e5c07b;
+}
+
+.echan-voices {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  color: #a892b8;
+  font-size: 11px;
+}
+
+.echan-chip {
+  all: unset;
+  padding: 3px 8px;
+  color: #eadcf3;
+  background: #33273e;
+  border: 1px solid #4a3a57;
+  border-radius: 999px;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.echan-chip:hover {
+  background: #423250;
+}
+
+.echan-advanced summary {
+  color: #c9b4dd;
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
+.echan-advanced[open] summary {
+  margin-bottom: 6px;
+}
+
+.echan-range {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.echan-range input {
+  flex: 1;
+  accent-color: #e17fbe;
+}
+
+.echan-range-value {
+  width: 36px;
+  color: #c9b4dd;
+  font-size: 11px;
+  text-align: right;
+}
+
+.echan-test-status {
+  min-height: 16px;
+  color: #a892b8;
+  font-size: 11px;
+}
+
+.echan-alert-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 0 4px;
+  border-top: 1px dashed rgb(255 255 255 / 0.08);
+}
+
+.echan-alert-block:first-of-type {
+  padding-top: 2px;
+  border-top: 0;
+}
+
+.echan-settings-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 18px 14px;
+  border-top: 1px solid rgb(255 255 255 / 0.08);
+}
+
+.echan-settings-status {
+  color: #ff9db0;
+  font-size: 11px;
+}
+
+.echan-spacer {
+  flex: 1;
+}
+
+.echan-btn {
+  all: unset;
+  padding: 6px 12px;
+  color: #f1e6f8;
+  background: #3a2f46;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.echan-btn:hover {
+  background: #4a3b58;
+}
+
+.echan-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.echan-btn-primary {
+  background: #a8579a;
+}
+
+.echan-btn-primary:hover {
+  background: #bb66ad;
+}

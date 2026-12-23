@@ -74,7 +74,7 @@ export function attachPointer({ player, host, run, hasCue }) {
   window.addEventListener('blur', cancelDrag);
   window.addEventListener('pointercancel', cancelDrag);
   window.addEventListener('pointerdown', (e) => {
-    if (e.button !== 0 || !over) return;
+    if (e.button !== 0 || !over || e.target !== canvas) return;
     down = { x: e.screenX, y: e.screenY, id: e.pointerId };
     try {
       canvas.setPointerCapture?.(e.pointerId);
@@ -104,12 +104,12 @@ export function attachPointer({ player, host, run, hasCue }) {
   window.addEventListener(
     'wheel',
     (e) => {
-      if (over && e.deltaY !== 0) host.scale(-e.deltaY);
+      if (over && e.target === canvas && e.deltaY !== 0) host.scale(-e.deltaY);
     },
     { passive: true }
   );
   window.addEventListener('contextmenu', (e) => {
     e.preventDefault();
-    if (over) host.menu();
+    if (over && e.target === canvas) host.menu(e.clientX, e.clientY);
   });
 }

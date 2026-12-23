@@ -1,0 +1,4 @@
+# Local-only bundle patch: inserts the echan-web plugin into a profile's layer stack.
+- insert:
+    - id: echan-web
+      name: echan-web

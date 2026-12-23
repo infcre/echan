@@ -1,0 +1,38 @@
+{
+  "name": "echan-web",
+  "version": "0.1.0",
+  "description": "E-chan, the Live2D desktop avatar, as a DeepSeek Harness web frontend plugin",
+  "type": "module",
+  "main": "server/index.js",
+  "license": "MIT",
+  "private": true,
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "live2d",
+    "avatar",
+    "echan"
+  ],
+  "engines": {
+    "node": ">=22.6"
+  },
+  "files": [
+    "server",
+    "client",
+    "cordis.patch.yml",
+    "LICENSE",
+    "README.md"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "prepack": "node scripts/build.mjs",
+    "test": "node --test test/mapping.test.mjs",
+    "verify": "node scripts/build.mjs && node --test test/mapping.test.mjs"
+  }
+}

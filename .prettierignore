@@ -6,3 +6,7 @@ playwright-report
 
 src/tools/cubism/runtime
 
+dsh-plugin/client/app
+dsh-plugin/*.tgz
+dsh-plugin/LICENSE
+

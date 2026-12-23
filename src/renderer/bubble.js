@@ -19,8 +19,15 @@ const BELOW_TOP = 0.42;
 
 /** @typedef {{ x: number, y: number, width: number, height: number }} Area */
 
-/** @param {HTMLElement} el */
-export function createBubble(el) {
+/**
+ * @param {HTMLElement} el
+ * @param {() => { width: number, height: number }} [viewport] The box she is drawn in; defaults to
+ *   the window, which is what the Electron app uses.
+ */
+export function createBubble(
+  el,
+  viewport = () => ({ width: window.innerWidth, height: window.innerHeight })
+) {
   let enabled = true;
   let spoken = false;
   /** @type {ReturnType<typeof setTimeout> | undefined} */
@@ -35,7 +42,8 @@ export function createBubble(el) {
 
   /** Where the box can sit in the window viewport. @returns {Area} */
   function onScreen() {
-    return visible ?? { x: 0, y: 0, width: window.innerWidth, height: window.innerHeight };
+    const { width, height } = viewport();
+    return visible ?? { x: 0, y: 0, width, height };
   }
 
   /** Places the box horizontally for its current width, keeping its tail at her head. */
@@ -43,7 +51,7 @@ export function createBubble(el) {
     // Measure from the left edge so a previous offset never caps the shrink-to-fit width.
     el.style.left = '0px';
     el.style.right = 'auto';
-    const width = window.innerWidth;
+    const width = viewport().width;
     const style = getComputedStyle(el);
     const rect = el.getBoundingClientRect();
     const tailStyle = getComputedStyle(el, '::after');
@@ -82,8 +90,7 @@ export function createBubble(el) {
     el.classList.remove('below');
     el.style.removeProperty('--tail-x');
     el.textContent = text;
-    const width = window.innerWidth;
-    const height = window.innerHeight;
+    const { width, height } = viewport();
     const area = onScreen();
     const style = getComputedStyle(el);
     const margin = width * EDGE;

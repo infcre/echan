@@ -13,3 +13,8 @@ playwright-report/
 
 # Bundled PSD2Live web runtime (MIT) for Cubism imports
 !src/tools/cubism/runtime/p2l_runtime.wasm
+
+# DSH web plugin: rendered app and pack files are generated from ../src by scripts/build.mjs
+dsh-plugin/client/app/
+dsh-plugin/LICENSE
+dsh-plugin/*.tgz

@@ -10,6 +10,7 @@ export default [
       'test-results/',
       'playwright-report/',
       'src/tools/cubism/runtime/',
+      'dsh-plugin/client/app/',
     ],
   },
   js.configs.recommended,
@@ -19,7 +20,7 @@ export default [
   },
   {
     // e2e callbacks passed to page.evaluate run in the renderer.
-    files: ['src/renderer/**/*.js', 'e2e/**/*.js'],
+    files: ['src/renderer/**/*.js', 'e2e/**/*.js', 'dsh-plugin/client/**/*.js'],
     languageOptions: { globals: { ...globals.browser } },
   },
   {
