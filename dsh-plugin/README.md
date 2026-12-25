@@ -3,8 +3,6 @@
 E-chan 作为 **DSH Web 前端插件**运行：她把 echan 的 Live2D 渲染层挂进 dsh 的网页界面右下角，跟随当前
 会话做出反应（工具执行 → `focus`，工具失败 → `worried`，回合结束 → 气泡 + `idle`）。
 
-> 仅本地使用：不发布到 npm、不推 GitHub。`dsh-plugin/` 已加入 `.gitignore`。
-
 ## 包结构（这是一个自包含的 dsh 插件）
 
 ```
