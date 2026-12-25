@@ -139,6 +139,7 @@ node cli/echan.js state outfit=pop
   `host.interact` 交给网页宿主播放预生成互动音频，Electron 的 canvas 仍是唯一目标。
 - 插件支持设置面板、OpenAI 兼容语音、本地元音降级音与点击互动预生成气泡/音频，但不含
   `define … save` 落盘、单浮层。详见 `dsh-plugin/README.md`。
+- 浮层拖到屏幕边缘会自动吸附贴壁，浏览器窗口缩小或放大时都保持所贴的边；拖离边缘后恢复绝对定位。
 
 ## 授权
 

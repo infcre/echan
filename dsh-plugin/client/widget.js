@@ -6,6 +6,7 @@
 
   var BASE = { width: 360, height: 570 };
   var MARGIN = 16;
+  var EDGE_SNAP = 4;
   var STORE = 'echan-web:v1';
   var SCALE_MIN = 0.5;
   var SCALE_MAX = 1.5;
@@ -52,19 +53,28 @@
   var speakingNow = false;
   var avatarPaused = false;
 
+  var legacyAnchors = false;
   var state = read();
 
   function read() {
     try {
       var raw = JSON.parse(localStorage.getItem(STORE) || '{}');
+      legacyAnchors =
+        Number.isFinite(raw.left) &&
+        Number.isFinite(raw.top) &&
+        raw.anchorX === undefined &&
+        raw.anchorY === undefined;
       return {
         left: Number.isFinite(raw.left) ? raw.left : null,
         top: Number.isFinite(raw.top) ? raw.top : null,
         scale: clamp(Number(raw.scale) || 1, SCALE_MIN, SCALE_MAX),
         hidden: raw.hidden === true,
+        anchorX: raw.anchorX === 'left' || raw.anchorX === 'right' ? raw.anchorX : null,
+        anchorY: raw.anchorY === 'top' || raw.anchorY === 'bottom' ? raw.anchorY : null,
       };
     } catch {
-      return { left: null, top: null, scale: 1, hidden: false };
+      legacyAnchors = false;
+      return { left: null, top: null, scale: 1, hidden: false, anchorX: null, anchorY: null };
     }
   }
   function save() {
@@ -100,17 +110,46 @@
   function geometry() {
     if (!root) return;
     var size = box();
+    var maxLeft = Math.max(0, window.innerWidth - size.width);
+    var maxTop = Math.max(0, window.innerHeight - size.height);
     if (state.left === null || state.top === null) {
       state.left = window.innerWidth - size.width - MARGIN;
       state.top = window.innerHeight - size.height - MARGIN;
+      state.anchorX = null;
+      state.anchorY = null;
     }
-    state.left = clamp(state.left, 0, Math.max(0, window.innerWidth - size.width));
-    state.top = clamp(state.top, 0, Math.max(0, window.innerHeight - size.height));
+    state.left = clamp(state.left, 0, maxLeft);
+    state.top = clamp(state.top, 0, maxTop);
+    if (legacyAnchors) {
+      state.anchorX =
+        state.left <= EDGE_SNAP ? 'left' : state.left >= maxLeft - EDGE_SNAP ? 'right' : null;
+      state.anchorY =
+        state.top <= EDGE_SNAP ? 'top' : state.top >= maxTop - EDGE_SNAP ? 'bottom' : null;
+      legacyAnchors = false;
+      save();
+    }
+    if (state.anchorX === 'left') state.left = 0;
+    else if (state.anchorX === 'right') state.left = maxLeft;
+    if (state.anchorY === 'top') state.top = 0;
+    else if (state.anchorY === 'bottom') state.top = maxTop;
     root.style.left = state.left + 'px';
     root.style.top = state.top + 'px';
     root.style.width = size.width + 'px';
     root.style.height = size.height + 'px';
     window.dispatchEvent(new Event('echan:resize'));
+  }
+
+  function snapEdges() {
+    var size = box();
+    var maxLeft = Math.max(0, window.innerWidth - size.width);
+    var maxTop = Math.max(0, window.innerHeight - size.height);
+    state.left = clamp(state.left, 0, maxLeft);
+    state.top = clamp(state.top, 0, maxTop);
+    state.anchorX =
+      state.left <= EDGE_SNAP ? 'left' : state.left >= maxLeft - EDGE_SNAP ? 'right' : null;
+    state.anchorY =
+      state.top <= EDGE_SNAP ? 'top' : state.top >= maxTop - EDGE_SNAP ? 'bottom' : null;
+    geometry();
   }
 
   function style() {
@@ -307,8 +346,10 @@
       state.left = null;
       state.top = null;
       state.scale = 1;
-      save();
+      state.anchorX = null;
+      state.anchorY = null;
       geometry();
+      save();
       closeMenu();
     });
     view.appendChild(resetView);
@@ -1470,10 +1511,13 @@
     moveBy: function (dx, dy) {
       state.left = (state.left || 0) + dx;
       state.top = (state.top || 0) + dy;
+      state.anchorX = null;
+      state.anchorY = null;
       geometry();
       save();
     },
     dragEnd: function () {
+      snapEdges();
       save();
     },
     scale: function (delta) {
